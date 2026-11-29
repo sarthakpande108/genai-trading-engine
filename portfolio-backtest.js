@@ -2,8 +2,8 @@
  * Cash-account portfolio backtester for multiple instruments.
  * Per-symbol signals are evaluated at close and executed at the next bar open.
  * Long-only, fixed quantity per symbol; no leverage, shorts, margin or partial fills.
- * At a shared open, exits execute before entries so released cash is available
- * to new positions without symbol-name-dependent order allocation.
+ * At a shared open, exits execute first; entries then use smallest-notional-first
+ * allocation to maximize the number of complete positions funded by available cash.
  */
 
 function positive(value, name) {
@@ -105,9 +105,23 @@ export function runPortfolioBacktest({
       for (const symbol of symbols) {
         if (instruments[symbol].signals[index - 1] === 0) execute(symbol, 0, index);
       }
-      for (const symbol of symbols) {
-        if (instruments[symbol].signals[index - 1] === 1) execute(symbol, 1, index);
-      }
+
+      // With fixed, all-or-none quantities, funding the lowest-cost entries first
+      // maximizes the number of positions opened under the available cash budget.
+      // Symbol order is only a deterministic tie-breaker, not the allocation rule.
+      const entrySymbols = symbols.filter(
+        (symbol) => instruments[symbol].signals[index - 1] === 1 && !positions[symbol]
+      );
+      entrySymbols.sort((left, right) => {
+        const entryCost = (symbol) => {
+          const item = instruments[symbol];
+          const slippedPrice = item.bars[index].open * (1 + slippageBps / 10_000);
+          const notional = slippedPrice * (item.quantity ?? 1);
+          return notional * (1 + feeBps / 10_000);
+        };
+        return entryCost(left) - entryCost(right) || left.localeCompare(right);
+      });
+      for (const symbol of entrySymbols) execute(symbol, 1, index);
     }
     let equity = cash;
     for (const symbol of symbols) {
@@ -137,6 +151,7 @@ export function runPortfolioBacktest({
       execution: "next_bar_open",
       positionMode: "long_only_cash_account",
       sameOpenOrderPriority: "exits_before_entries",
+      sameOpenEntryAllocation: "smallest_notional_first",
       feeBps,
       slippageBps,
     },
