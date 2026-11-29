@@ -81,3 +81,29 @@ test("same-open exits release cash before alphabetically earlier entries", () =>
   assert.equal(result.finalEquity, 1_000);
   assert.equal(result.assumptions.sameOpenOrderPriority, "exits_before_entries");
 });
+
+test("same-open cash allocation maximizes fully funded entries before symbol tie-breaks", () => {
+  const bars = [
+    { open: 100, close: 100 },
+    { open: 100, close: 100 },
+    { open: 100, close: 100 },
+  ];
+  const result = runPortfolioBacktest({
+    initialCapital: 1_000,
+    feeBps: 0,
+    slippageBps: 0,
+    instruments: {
+      AAA: { quantity: 10, bars, signals: [0, 1, 0] },
+      BBB: { quantity: 5, bars, signals: [0, 1, 0] },
+      CCC: { quantity: 5, bars, signals: [0, 1, 0] },
+    },
+  });
+
+  assert.deepEqual(result.skippedOrders, [
+    { symbol: "AAA", index: 2, side: "BUY", reason: "INSUFFICIENT_CASH" },
+  ]);
+  assert.deepEqual(result.trades.map(({ symbol }) => symbol), ["BBB", "CCC"]);
+  assert.equal(result.tradeCount, 2);
+  assert.equal(result.finalEquity, 1_000);
+  assert.equal(result.assumptions.sameOpenEntryAllocation, "smallest_notional_first");
+});
