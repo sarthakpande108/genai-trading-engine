@@ -32,6 +32,31 @@ test("portfolio backtest rejects purchases that exceed shared cash", () => {
   assert.equal(result.skippedOrders[0].reason, "INSUFFICIENT_CASH");
 });
 
+test("portfolio backtest rejects finite prices and quantities whose notional overflows", () => {
+  assert.throws(() => runPortfolioBacktest({
+    initialCapital: 1_000,
+    feeBps: 0,
+    slippageBps: 0,
+    instruments: {
+      HUGE: {
+        quantity: 1e308,
+        bars: [{ open: 1e-308, close: 1e308 }],
+        signals: [0],
+      },
+    },
+  }), /execution arithmetic exceeds finite numeric range/);
+});
+
+test("portfolio backtest rejects slippage that would make sell prices non-positive", () => {
+  assert.throws(() => runPortfolioBacktest({
+    initialCapital: 1_000,
+    slippageBps: 10_000,
+    instruments: {
+      AAA: { bars: [{ open: 100, close: 100 }], signals: [0] },
+    },
+  }), /slippageBps must be less than 10000/);
+});
+
 test("paper execution simulates approved orders without a broker call", async () => {
   const adapter = createExecutionAdapter({
     maxOrderNotional: 10_000,
@@ -96,4 +121,26 @@ test("Neon persists paper orders and updates positions atomically", { skip: !tes
     if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = previousDatabaseUrl;
   }
+});
+
+test("round-trip P&L remains finite when two large finite notionals would overflow if added", () => {
+  const result = runPortfolioBacktest({
+    initialCapital: 1e308,
+    feeBps: 0,
+    slippageBps: 0,
+    instruments: {
+      HUGE: {
+        quantity: 1,
+        bars: [
+          { open: 1e308, close: 1e308 },
+          { open: 1e308, close: 1e308 },
+        ],
+        signals: [1, 0],
+      },
+    },
+  });
+
+  assert.equal(result.tradeCount, 1);
+  assert.equal(result.trades[0].pnl, 0);
+  assert.equal(result.finalEquity, 1e308);
 });
