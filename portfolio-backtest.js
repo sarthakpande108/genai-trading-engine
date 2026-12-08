@@ -23,6 +23,11 @@ export function runPortfolioBacktest({
   if (![feeBps, slippageBps].every((value) => Number.isFinite(value) && value >= 0)) {
     throw new RangeError("feeBps and slippageBps must be non-negative");
   }
+  const feeRate = feeBps / 10_000;
+  const slippageRate = slippageBps / 10_000;
+  if (slippageRate >= 1) {
+    throw new RangeError("slippageBps must be less than 10000 so sell prices remain positive");
+  }
 
   const symbols = Object.keys(instruments).sort();
   if (!symbols.length) throw new RangeError("at least one instrument is required");
@@ -50,7 +55,8 @@ export function runPortfolioBacktest({
         item.bars.length !== length || item.signals.length !== length) {
       throw new RangeError("all instruments must have equal-length bars and signals: " + symbol);
     }
-    positive(item.quantity ?? 1, symbol + " quantity");
+    const quantity = item.quantity ?? 1;
+    positive(quantity, symbol + " quantity");
     item.bars.forEach((bar, index) => {
       if (!bar || !Number.isFinite(bar.open) || !Number.isFinite(bar.close) ||
           bar.open <= 0 || bar.close <= 0) {
@@ -58,6 +64,23 @@ export function runPortfolioBacktest({
       }
       if (![0, 1].includes(item.signals[index])) {
         throw new RangeError("signals must be 0 or 1 for " + symbol);
+      }
+
+      // Validate every possible execution and mark-to-market amount before
+      // simulation. Finite inputs can still overflow when multiplied or when
+      // fees/slippage are applied; allowing that would corrupt cash/equity.
+      for (const rawPrice of [bar.open, bar.close]) {
+        const buyPrice = rawPrice * (1 + slippageRate);
+        const sellPrice = rawPrice * (1 - slippageRate);
+        for (const price of [rawPrice, buyPrice, sellPrice]) {
+          const notional = price * quantity;
+          const fee = notional * feeRate;
+          if (!Number.isFinite(price) || price <= 0 ||
+              !Number.isFinite(notional) || !Number.isFinite(fee) ||
+              !Number.isFinite(notional + fee)) {
+            throw new RangeError("execution arithmetic exceeds finite numeric range for " + symbol + " at index " + index);
+          }
+        }
       }
     });
   }
@@ -74,9 +97,9 @@ export function runPortfolioBacktest({
     const quantity = item.quantity ?? 1;
     const rawPrice = item.bars[index][priceField];
     if (target === 1 && !current) {
-      const price = rawPrice * (1 + slippageBps / 10_000);
+      const price = rawPrice * (1 + slippageRate);
       const notional = price * quantity;
-      const fee = notional * feeBps / 10_000;
+      const fee = notional * feeRate;
       if (notional + fee > cash) {
         skippedOrders.push({ symbol, index, side: "BUY", reason: "INSUFFICIENT_CASH" });
         return;
@@ -84,12 +107,12 @@ export function runPortfolioBacktest({
       cash -= notional + fee;
       positions[symbol] = { entryPrice: price, entryIndex: index, quantity };
     } else if (target === 0 && current) {
-      const price = rawPrice * (1 - slippageBps / 10_000);
+      const price = rawPrice * (1 - slippageRate);
       const notional = price * quantity;
-      const fee = notional * feeBps / 10_000;
+      const fee = notional * feeRate;
       cash += notional - fee;
       const pnl = (price - current.entryPrice) * quantity -
-        (current.entryPrice * quantity + notional) * feeBps / 10_000;
+        (current.entryPrice * quantity + notional) * feeRate;
       trades.push({
         symbol, entryIndex: current.entryIndex, exitIndex: index,
         entryPrice: current.entryPrice, exitPrice: price, quantity, pnl,
@@ -100,24 +123,19 @@ export function runPortfolioBacktest({
 
   for (let index = 0; index < length; index += 1) {
     if (index > 0) {
-      // Signals from the previous close share this bar's open. Liquidate first
-      // so same-open exits release cash before new entries are affordability-checked.
       for (const symbol of symbols) {
         if (instruments[symbol].signals[index - 1] === 0) execute(symbol, 0, index);
       }
 
-      // With fixed, all-or-none quantities, funding the lowest-cost entries first
-      // maximizes the number of positions opened under the available cash budget.
-      // Symbol order is only a deterministic tie-breaker, not the allocation rule.
       const entrySymbols = symbols.filter(
         (symbol) => instruments[symbol].signals[index - 1] === 1 && !positions[symbol]
       );
       entrySymbols.sort((left, right) => {
         const entryCost = (symbol) => {
           const item = instruments[symbol];
-          const slippedPrice = item.bars[index].open * (1 + slippageBps / 10_000);
+          const slippedPrice = item.bars[index].open * (1 + slippageRate);
           const notional = slippedPrice * (item.quantity ?? 1);
-          return notional * (1 + feeBps / 10_000);
+          return notional * (1 + feeRate);
         };
         return entryCost(left) - entryCost(right) || left.localeCompare(right);
       });
@@ -127,6 +145,9 @@ export function runPortfolioBacktest({
     for (const symbol of symbols) {
       const position = positions[symbol];
       if (position) equity += position.quantity * instruments[symbol].bars[index].close;
+    }
+    if (!Number.isFinite(equity) || !Number.isFinite(cash)) {
+      throw new RangeError("portfolio equity or cash exceeded finite numeric range at index " + index);
     }
     equityCurve.push({ index, equity, cash });
   }
