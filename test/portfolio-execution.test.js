@@ -122,3 +122,25 @@ test("Neon persists paper orders and updates positions atomically", { skip: !tes
     else process.env.DATABASE_URL = previousDatabaseUrl;
   }
 });
+
+test("round-trip P&L remains finite when two large finite notionals would overflow if added", () => {
+  const result = runPortfolioBacktest({
+    initialCapital: 1e308,
+    feeBps: 0,
+    slippageBps: 0,
+    instruments: {
+      HUGE: {
+        quantity: 1,
+        bars: [
+          { open: 1e308, close: 1e308 },
+          { open: 1e308, close: 1e308 },
+        ],
+        signals: [1, 0],
+      },
+    },
+  });
+
+  assert.equal(result.tradeCount, 1);
+  assert.equal(result.trades[0].pnl, 0);
+  assert.equal(result.finalEquity, 1e308);
+});

@@ -65,10 +65,6 @@ export function runPortfolioBacktest({
       if (![0, 1].includes(item.signals[index])) {
         throw new RangeError("signals must be 0 or 1 for " + symbol);
       }
-
-      // Validate every possible execution and mark-to-market amount before
-      // simulation. Finite inputs can still overflow when multiplied or when
-      // fees/slippage are applied; allowing that would corrupt cash/equity.
       for (const rawPrice of [bar.open, bar.close]) {
         const buyPrice = rawPrice * (1 + slippageRate);
         const sellPrice = rawPrice * (1 - slippageRate);
@@ -100,19 +96,29 @@ export function runPortfolioBacktest({
       const price = rawPrice * (1 + slippageRate);
       const notional = price * quantity;
       const fee = notional * feeRate;
-      if (notional + fee > cash) {
+      const totalCost = notional + fee;
+      if (totalCost > cash) {
         skippedOrders.push({ symbol, index, side: "BUY", reason: "INSUFFICIENT_CASH" });
         return;
       }
-      cash -= notional + fee;
-      positions[symbol] = { entryPrice: price, entryIndex: index, quantity };
+      const nextCash = cash - totalCost;
+      if (!Number.isFinite(nextCash)) {
+        throw new RangeError("cash balance exceeded finite numeric range for " + symbol + " at index " + index);
+      }
+      cash = nextCash;
+      positions[symbol] = { entryPrice: price, entryFee: fee, entryIndex: index, quantity };
     } else if (target === 0 && current) {
       const price = rawPrice * (1 - slippageRate);
       const notional = price * quantity;
       const fee = notional * feeRate;
-      cash += notional - fee;
-      const pnl = (price - current.entryPrice) * quantity -
-        (current.entryPrice * quantity + notional) * feeRate;
+      const nextCash = cash + notional - fee;
+      // Subtract entry and exit fees separately. Adding two individually finite
+      // notionals first can overflow even when the actual round-trip P&L is finite.
+      const pnl = (price - current.entryPrice) * quantity - current.entryFee - fee;
+      if (!Number.isFinite(nextCash) || !Number.isFinite(pnl)) {
+        throw new RangeError("trade accounting exceeded finite numeric range for " + symbol + " at index " + index);
+      }
+      cash = nextCash;
       trades.push({
         symbol, entryIndex: current.entryIndex, exitIndex: index,
         entryPrice: current.entryPrice, exitPrice: price, quantity, pnl,
