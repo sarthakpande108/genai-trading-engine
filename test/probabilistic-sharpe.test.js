@@ -10,7 +10,8 @@ test("probabilistic Sharpe ratio matches the normal-return reference case", () =
     skewness: 0,
     kurtosis: 3,
   });
-  assert.ok(Math.abs(probability - 0.8398267364) < 2e-7);
+  // Standard-normal CDF of z = 0.1 * sqrt(99) / sqrt(1.005).
+  assert.ok(Math.abs(probability - 0.8395254172) < 2e-7);
 });
 
 test("probabilistic Sharpe ratio responds to benchmark and sample size", () => {
@@ -21,7 +22,7 @@ test("probabilistic Sharpe ratio responds to benchmark and sample size", () => {
   const moreObservations = probabilisticSharpeRatio({ sharpe: 0.2, observations: 200 });
   assert.ok(higherBenchmark < base);
   assert.ok(moreObservations > base);
-  assert.equal(probabilisticSharpeRatio({ sharpe: 0, observations: 20 }), 0.5);
+  assert.ok(Math.abs(probabilisticSharpeRatio({ sharpe: 0, observations: 20 }) - 0.5) < 1e-8);
 });
 
 test("probabilistic Sharpe ratio validates sample and distribution inputs", () => {
