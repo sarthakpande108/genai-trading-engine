@@ -7,6 +7,51 @@ function finite(value, name) {
   if (!Number.isFinite(value)) throw new TypeError(name + " must be finite");
 }
 
+function normalCdf(value) {
+  // Abramowitz-Stegun 7.1.26; maximum absolute error is approximately 1.5e-7.
+  const sign = value < 0 ? -1 : 1;
+  const x = Math.abs(value) / Math.sqrt(2);
+  const t = 1 / (1 + 0.3275911 * x);
+  const erf = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t
+    - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return 0.5 * (1 + sign * erf);
+}
+
+/**
+ * Approximate probability that the population Sharpe exceeds a benchmark.
+ *
+ * Sharpe and benchmarkSharpe are per-period (not annualized). observations is
+ * the number of IID return observations. skewness and kurtosis describe the
+ * same per-period return sample; kurtosis is raw/Pearson kurtosis (3 for a
+ * normal distribution), not excess kurtosis.
+ *
+ * This is a statistical diagnostic, not a guarantee of strategy profitability.
+ * Serial correlation, non-stationarity and data snooping can invalidate the
+ * IID approximation; use a multiple-testing adjustment when many strategies
+ * were tried.
+ */
+export function probabilisticSharpeRatio({
+  sharpe,
+  benchmarkSharpe = 0,
+  observations,
+  skewness = 0,
+  kurtosis = 3,
+} = {}) {
+  for (const [name, value] of Object.entries({
+    sharpe, benchmarkSharpe, skewness, kurtosis,
+  })) finite(value, name);
+  if (!Number.isInteger(observations) || observations < 2) {
+    throw new RangeError("observations must be an integer >= 2");
+  }
+
+  const variance = 1 - skewness * sharpe + ((kurtosis - 1) / 4) * sharpe ** 2;
+  if (!Number.isFinite(variance) || variance <= 0) {
+    throw new RangeError("skewness and kurtosis produce an invalid Sharpe variance");
+  }
+  const z = (sharpe - benchmarkSharpe) * Math.sqrt(observations - 1) / Math.sqrt(variance);
+  return normalCdf(z);
+}
+
 export function summarizeBacktest(result, { periodsPerYear = 252, riskFreeRate = 0 } = {}) {
   if (!result || !Array.isArray(result.equityCurve) || !Array.isArray(result.trades)) {
     throw new TypeError("result must contain equityCurve and trades arrays");
