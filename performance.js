@@ -18,6 +18,38 @@ function normalCdf(value) {
 }
 
 /**
+ * Historical Expected Shortfall (CVaR), expressed as a positive loss fraction.
+ * Uses the empirical worst (1-confidence) tail with fractional boundary
+ * weighting, so small samples do not require rounding the tail count.
+ * Returns must be simple per-period returns, not prices or P&L amounts.
+ */
+export function historicalExpectedShortfall(returns, { confidence = 0.95 } = {}) {
+  if (!Array.isArray(returns) || returns.length < 2) {
+    throw new RangeError("returns must be an array with at least two observations");
+  }
+  finite(confidence, "confidence");
+  if (confidence <= 0 || confidence >= 1) {
+    throw new RangeError("confidence must be between 0 and 1");
+  }
+  const losses = returns.map((value, index) => {
+    finite(value, "returns[" + index + "]");
+    if (value < -1) throw new RangeError("simple returns cannot be below -100%");
+    return -value;
+  }).sort((a, b) => b - a);
+
+  const tailMass = (1 - confidence) * losses.length;
+  let remaining = tailMass;
+  let weightedLoss = 0;
+  for (const loss of losses) {
+    if (remaining <= 0) break;
+    const weight = Math.min(1, remaining);
+    weightedLoss += loss * weight;
+    remaining -= weight;
+  }
+  return weightedLoss / tailMass;
+}
+
+/**
  * Approximate probability that the population Sharpe exceeds a benchmark.
  *
  * Sharpe and benchmarkSharpe are per-period (not annualized). observations is
@@ -110,6 +142,9 @@ export function summarizeBacktest(result, { periodsPerYear = 252, riskFreeRate =
     annualizedVolatility,
     sharpeRatio,
     maxDrawdown,
+    historicalExpectedShortfall95: returns.length >= 2
+      ? historicalExpectedShortfall(returns, { confidence: 0.95 })
+      : null,
     tradeCount: pnls.length,
     winRate: pnls.length ? winners.length / pnls.length : 0,
     profitFactor: grossLoss > 0 ? grossProfit / grossLoss : (grossProfit > 0 ? Infinity : null),
