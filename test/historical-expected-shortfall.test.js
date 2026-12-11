@@ -23,7 +23,7 @@ test("backtest summary exposes 95% historical ES from equity-curve returns", () 
     equityCurve: [{ equity: 100 }, { equity: 110 }, { equity: 99 }, { equity: 88 }],
     trades: [],
   });
-  assert.ok(Math.abs(summary.historicalExpectedShortfall95 - 0.1) < 1e-12);
+  assert.ok(Math.abs(summary.historicalExpectedShortfall95 - (1 / 9)) < 1e-12);
 });
 
 test("backtest summary leaves historical ES unavailable without enough returns", () => {
