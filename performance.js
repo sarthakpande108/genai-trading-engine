@@ -118,3 +118,81 @@ export function summarizeBacktest(result, { periodsPerYear = 252, riskFreeRate =
     grossLoss,
   };
 }
+
+
+// Acklam's inverse-normal approximation; used for the expected maximum of
+// multiple unskilled Sharpe trials (Bailey & López de Prado, 2014).
+function normalQuantile(p) {
+  if (!(p > 0 && p < 1)) throw new RangeError("probability must be in (0, 1)");
+  const a = [-39.6968302866538, 220.946098424521, -275.928510446969,
+    138.357751867269, -30.6647980661472, 2.50662827745924];
+  const b = [-54.4760987982241, 161.585836858041, -155.698979859887,
+    66.8013118877197, -13.2806815528857];
+  const c = [-0.00778489400243029, -0.322396458041136, -2.40075827716184,
+    -2.54973253934373, 4.37466414146497, 2.93816398269878];
+  const d = [0.00778469570904146, 0.32246712907004, 2.445134137143,
+    3.75440866190742];
+  const low = 0.02425;
+  const high = 1 - low;
+  if (p < low) {
+    const q = Math.sqrt(-2 * Math.log(p));
+    return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5])
+      / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  }
+  if (p > high) {
+    const q = Math.sqrt(-2 * Math.log(1 - p));
+    return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5])
+      / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  }
+  const q = p - 0.5;
+  const r = q * q;
+  return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q
+    / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+}
+
+/**
+ * Expected maximum per-period Sharpe among nTrials unskilled trials.
+ * sharpeStd is the per-period standard deviation of trial Sharpe estimates.
+ * The trial count should reflect the effective search breadth; correlated
+ * variants make the raw number of experiments an imperfect proxy.
+ */
+export function expectedMaxSharpe(nTrials, sharpeStd) {
+  if (!Number.isInteger(nTrials) || nTrials < 1) {
+    throw new RangeError("nTrials must be an integer >= 1");
+  }
+  finite(sharpeStd, "sharpeStd");
+  if (sharpeStd < 0) throw new RangeError("sharpeStd must be non-negative");
+  if (nTrials === 1 || sharpeStd === 0) return 0;
+  const gamma = 0.5772156649015329;
+  const first = normalQuantile(1 - 1 / nTrials);
+  const second = normalQuantile(1 - 1 / (nTrials * Math.E));
+  return sharpeStd * ((1 - gamma) * first + gamma * second);
+}
+
+/**
+ * Deflated Sharpe Ratio: PSR evaluated against the expected maximum Sharpe
+ * from nTrials unskilled trials (Bailey & López de Prado, 2014).
+ *
+ * All Sharpe inputs and sharpeStd are per-period. kurtosis is raw/Pearson
+ * kurtosis (3 for a normal distribution). This does not estimate the effective
+ * number of trials or correct serial dependence; supply a defensible effective
+ * trial count and use an appropriate dependence-aware method when returns are
+ * autocorrelated.
+ */
+export function deflatedSharpeRatio({
+  sharpe,
+  nTrials,
+  sharpeStd,
+  observations,
+  skewness = 0,
+  kurtosis = 3,
+} = {}) {
+  for (const [name, value] of Object.entries({ sharpe, skewness, kurtosis })) finite(value, name);
+  if (!Number.isInteger(observations) || observations < 2) {
+    throw new RangeError("observations must be an integer >= 2");
+  }
+  const benchmarkSharpe = expectedMaxSharpe(nTrials, sharpeStd);
+  return probabilisticSharpeRatio({
+    sharpe, benchmarkSharpe, observations, skewness, kurtosis,
+  });
+}
