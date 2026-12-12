@@ -231,3 +231,49 @@ export function deflatedSharpeRatio({
     sharpe, benchmarkSharpe, observations, skewness, kurtosis,
   });
 }
+
+
+/**
+ * Lo-style autocorrelation-adjusted Sharpe t-statistic.
+ *
+ * Returns are per-period simple returns. The statistic is SR * sqrt(T) / eta,
+ * where eta^2 = 1 + 2 * sum((1 - k/(q+1)) * rho_k) uses Bartlett weights.
+ * The default lag count is floor(T^(1/3)). This is a dependence adjustment
+ * for the Sharpe t-statistic, not an autocorrelation-corrected PSR/DSR.
+ */
+export function autocorrelationAdjustedSharpeTStat(returns, { maxLag } = {}) {
+  if (!Array.isArray(returns) || returns.length < 3) {
+    throw new RangeError("returns must be an array with at least three observations");
+  }
+  returns.forEach((value, index) => finite(value, "returns[" + index + "]"));
+
+  const count = returns.length;
+  const mean = returns.reduce((sum, value) => sum + value, 0) / count;
+  const centered = returns.map((value) => value - mean);
+  const sumSquares = centered.reduce((sum, value) => sum + value * value, 0);
+  if (sumSquares === 0) throw new RangeError("returns must have non-zero variance");
+
+  const sampleStd = Math.sqrt(sumSquares / (count - 1));
+  const lagCount = maxLag === undefined ? Math.floor(count ** (1 / 3)) : maxLag;
+  if (typeof lagCount !== "number" || !Number.isInteger(lagCount)
+      || lagCount < 0 || lagCount >= count) {
+    throw new RangeError("maxLag must be an integer in [0, observations - 1]");
+  }
+
+  let weightedAutocorrelation = 0;
+  for (let lag = 1; lag <= lagCount; lag += 1) {
+    let crossProduct = 0;
+    for (let index = lag; index < count; index += 1) {
+      crossProduct += centered[index] * centered[index - lag];
+    }
+    const rho = crossProduct / sumSquares;
+    weightedAutocorrelation += (1 - lag / (lagCount + 1)) * rho;
+  }
+
+  const varianceInflation = 1 + 2 * weightedAutocorrelation;
+  if (!Number.isFinite(varianceInflation) || varianceInflation <= 0) {
+    throw new RangeError("selected autocorrelation lags produce a non-positive variance adjustment");
+  }
+  const periodicSharpe = mean / sampleStd;
+  return periodicSharpe * Math.sqrt(count) / Math.sqrt(varianceInflation);
+}
