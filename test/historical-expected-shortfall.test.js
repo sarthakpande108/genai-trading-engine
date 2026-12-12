@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { historicalExpectedShortfall, summarizeBacktest } from "../performance.js";
 
 test("historical ES averages the empirical worst tail with fractional boundary weight", () => {
-  assert.equal(historicalExpectedShortfall([0.1, 0, -0.1, -0.2], { confidence: 0.5 }), 0.15);
+  assert.ok(Math.abs(historicalExpectedShortfall([0.1, 0, -0.1, -0.2], { confidence: 0.5 }) - 0.15) < 1e-12);
   assert.ok(Math.abs(historicalExpectedShortfall([0.02, -0.01, -0.03, 0.01], {
     confidence: 0.75,
   }) - 0.03) < 1e-12);
