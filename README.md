@@ -135,3 +135,21 @@ Then open Actions → Live Market + Gemini Validation → Run workflow. Start wi
 ## Disclaimer
 
 For educational and engineering experimentation only. Nothing here is investment advice or a recommendation to buy, sell or hold any security. Historical tests and AI-generated analysis do not guarantee future results.
+
+
+## Dependence-aware Sharpe diagnostic
+
+`autocorrelationAdjustedSharpeTStat(returns, { maxLag })` reports a Lo-style
+Sharpe t-statistic with Bartlett-weighted sample autocorrelations. Returns must
+be equally spaced, finite, per-period simple returns, with at least three
+observations and non-zero sample variance. By default, the lag count is
+`floor(T ** (1/3))`; set `maxLag: 0` for the ordinary IID-style Sharpe
+t-statistic. Positive serial dependence generally increases the standard error
+and reduces the absolute statistic.
+
+This is a diagnostic, not a corrected PSR/DSR probability or a substitute for
+chronological out-of-sample evaluation. Results depend on the selected lag
+window and assume equally spaced observations. The implementation is an
+independent JavaScript implementation of the Bartlett-weighted Lo (2002)
+adjustment; reference method: `51bodila/quant-trading-math`, Level 2
+statistics (MIT-licensed reference repository).
