@@ -22,3 +22,4 @@ export {
   createPaperPortfolio, getPaperPortfolio, executePaperPortfolioOrder,
   markPaperPortfolio, getPaperPortfolioReport,
 } from "./paper-portfolio.js";
+export { generateWalkForwardFolds } from "./walk-forward.js";

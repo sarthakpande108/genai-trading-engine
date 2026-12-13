@@ -153,3 +153,17 @@ window and assume equally spaced observations. The implementation is an
 independent JavaScript implementation of the Bartlett-weighted Lo (2002)
 adjustment; reference method: `51bodila/quant-trading-math`, Level 2
 statistics (MIT-licensed reference repository).
+
+
+## Chronological walk-forward splits
+
+`generateWalkForwardFolds(observations, { initialTrainSize, testSize, stepSize, gap })`
+creates expanding-window chronological folds. Supply observations oldest-to-newest.
+Each training window contains only earlier observations than its test window.
+`gap` optionally embargoes observations between train and test; `stepSize` controls
+how far the training endpoint advances (default: `testSize`). Incomplete trailing
+test windows are omitted.
+
+This helper creates splits only; it does not fit models or select strategy parameters.
+Callers must ensure feature/label construction is point-in-time safe and never use
+test outcomes for tuning. The gap is measured in observation indices, not elapsed time.
