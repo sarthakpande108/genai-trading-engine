@@ -35,3 +35,15 @@ test("backtest summary leaves historical ES unavailable without enough returns",
   });
   assert.equal(summary.historicalExpectedShortfall95, null);
 });
+
+
+test("historical ES does not dilute a sparse loss with flat observations", () => {
+  const returns = [-0.1, ...Array(99).fill(0)];
+  assert.ok(Math.abs(historicalExpectedShortfall(returns, { confidence: 0.95 }) - 0.02) < 1e-12);
+});
+
+test("historical ES gives fractional weight to the boundary observation", () => {
+  // The 25% tail contains one full -10% loss and half of each -6% loss.
+  const returns = [-0.1, -0.06, -0.06, 0.02];
+  assert.ok(Math.abs(historicalExpectedShortfall(returns, { confidence: 0.75 }) - 0.08) < 1e-12);
+});
