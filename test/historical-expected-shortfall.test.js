@@ -43,7 +43,8 @@ test("historical ES does not dilute a sparse loss with flat observations", () =>
 });
 
 test("historical ES gives fractional weight to the boundary observation", () => {
-  // The 25% tail contains one full -10% loss and half of each -6% loss.
+  // The 37.5% tail contains one full -10% loss and half of the tied -6% boundary loss.
   const returns = [-0.1, -0.06, -0.06, 0.02];
-  assert.ok(Math.abs(historicalExpectedShortfall(returns, { confidence: 0.75 }) - 0.08) < 1e-12);
+  const expected = (0.1 + 0.5 * 0.06) / 1.5;
+  assert.ok(Math.abs(historicalExpectedShortfall(returns, { confidence: 0.625 }) - expected) < 1e-12);
 });
