@@ -82,3 +82,27 @@ test("cash-account backtest skips a buy that would exceed available cash", () =>
   assert.equal(result.finalEquity, 50);
   assert.equal(result.skippedOrders[0].reason, "INSUFFICIENT_CASH");
 });
+
+test("backtest requires complete, valid, strictly chronological timestamps when supplied", () => {
+  const bar = (timestamp) => ({ timestamp, open: 10, close: 10 });
+  assert.throws(() => runBacktest({
+    bars: [bar("2026-01-02T00:00:00Z"), bar("2026-01-01T00:00:00Z")],
+    signals: [0, 0],
+  }), /strictly chronological/);
+  assert.throws(() => runBacktest({
+    bars: [bar("2026-01-01T00:00:00Z"), bar("2026-01-01T00:00:00Z")],
+    signals: [0, 0],
+  }), /strictly chronological/);
+  assert.throws(() => runBacktest({
+    bars: [bar("not-a-date"), bar("2026-01-02T00:00:00Z")],
+    signals: [0, 0],
+  }), /strictly chronological/);
+  assert.throws(() => runBacktest({
+    bars: [bar("2026-01-01T00:00:00Z"), { open: 10, close: 10 }],
+    signals: [0, 0],
+  }), /all bars must provide timestamps/);
+  assert.doesNotThrow(() => runBacktest({
+    bars: [bar("2026-01-01T00:00:00Z"), bar("2026-01-02T00:00:00Z")],
+    signals: [0, 0],
+  }));
+});
