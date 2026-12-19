@@ -144,3 +144,12 @@ test("round-trip P&L remains finite when two large finite notionals would overfl
   assert.equal(result.trades[0].pnl, 0);
   assert.equal(result.finalEquity, 1e308);
 });
+
+test("portfolio backtest rejects non-string timestamps instead of coercing numeric values", () => {
+  const bar = (timestamp) => ({ timestamp, open: 10, close: 10 });
+  assert.throws(() => runPortfolioBacktest({
+    instruments: {
+      AAA: { bars: [bar(0), bar(1)], signals: [0, 0] },
+    },
+  }), /valid and strictly chronological/);
+});

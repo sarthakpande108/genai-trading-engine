@@ -39,10 +39,10 @@ export function runPortfolioBacktest({
     throw new RangeError("all instruments must provide timestamps when any instrument is timestamped");
   }
   if (hasTimestamps.some(Boolean) && hasTimestamps.every(Boolean)) {
-    const reference = instruments[symbols[0]].bars.map((bar) => Date.parse(bar.timestamp));
+    const reference = instruments[symbols[0]].bars.map((bar) => typeof bar.timestamp === "string" ? Date.parse(bar.timestamp) : NaN);
     if (reference.some((value, index) => !Number.isFinite(value) || (index > 0 && value <= reference[index - 1]))) throw new TypeError("instrument timestamps must be valid and strictly chronological");
     for (const symbol of symbols.slice(1)) {
-      const current = instruments[symbol].bars.map((bar) => Date.parse(bar.timestamp));
+      const current = instruments[symbol].bars.map((bar) => typeof bar.timestamp === "string" ? Date.parse(bar.timestamp) : NaN);
       if (current.some((value, index) => !Number.isFinite(value) || (index > 0 && value <= current[index - 1]) || value !== reference[index])) {
         throw new RangeError("instrument candles must be timestamp-aligned at every index: " + symbol);
       }

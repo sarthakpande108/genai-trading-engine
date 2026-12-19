@@ -10,6 +10,17 @@ export function runBacktest({ bars, signals, initialCapital = 100_000, quantity 
   validPositive(initialCapital, "initialCapital");
   validPositive(quantity, "quantity");
   if (![feeBps, slippageBps].every((v) => Number.isFinite(v) && v >= 0)) throw new RangeError("feeBps and slippageBps must be non-negative");
+  const timestamped = bars.map((bar) => bar?.timestamp !== undefined);
+  if (timestamped.some(Boolean) && !timestamped.every(Boolean)) {
+    throw new RangeError("all bars must provide timestamps when any bar is timestamped");
+  }
+  if (timestamped.every(Boolean) && bars.length > 0) {
+    const timestamps = bars.map((bar) => typeof bar.timestamp === "string" ? Date.parse(bar.timestamp) : NaN);
+    if (timestamps.some((value, index) =>
+      !Number.isFinite(value) || (index > 0 && value <= timestamps[index - 1]))) {
+      throw new RangeError("bar timestamps must be valid and strictly chronological");
+    }
+  }
   bars.forEach((bar, i) => {
     if (!bar || !Number.isFinite(bar.open) || !Number.isFinite(bar.close) || bar.open <= 0 || bar.close <= 0) throw new TypeError(`bar ${i} must contain positive finite open and close prices`);
     if (![0, 1].includes(signals[i])) throw new RangeError(`signal ${i} must be 0 (flat) or 1 (long)`);
