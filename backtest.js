@@ -15,7 +15,7 @@ export function runBacktest({ bars, signals, initialCapital = 100_000, quantity 
     throw new RangeError("all bars must provide timestamps when any bar is timestamped");
   }
   if (timestamped.every(Boolean) && bars.length > 0) {
-    const timestamps = bars.map((bar) => Date.parse(bar.timestamp));
+    const timestamps = bars.map((bar) => typeof bar.timestamp === "string" ? Date.parse(bar.timestamp) : NaN);
     if (timestamps.some((value, index) =>
       !Number.isFinite(value) || (index > 0 && value <= timestamps[index - 1]))) {
       throw new RangeError("bar timestamps must be valid and strictly chronological");
