@@ -98,6 +98,10 @@ test("backtest requires complete, valid, strictly chronological timestamps when 
     signals: [0, 0],
   }), /strictly chronological/);
   assert.throws(() => runBacktest({
+    bars: [bar(0), bar(1)],
+    signals: [0, 0],
+  }), /strictly chronological/);
+  assert.throws(() => runBacktest({
     bars: [bar("2026-01-01T00:00:00Z"), { open: 10, close: 10 }],
     signals: [0, 0],
   }), /all bars must provide timestamps/);
