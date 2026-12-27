@@ -42,6 +42,16 @@ test("Neon cash-account paper portfolio persists fills, fees, positions and equi
       idempotencyKey: "buy-once-" + suffix,
       metadata: { testRun: suffix },
     }), /already used for a different paper order/);
+    await assert.rejects(app.executePaperPortfolioOrder({
+      portfolioId, symbol: "RELIANCE", side: "BUY", quantity: 10, price: 101, feeBps: 5,
+      idempotencyKey: "buy-once-" + suffix,
+      metadata: { testRun: suffix },
+    }), /already used for a different paper order/);
+    await assert.rejects(app.executePaperPortfolioOrder({
+      portfolioId, symbol: "RELIANCE", side: "BUY", quantity: 10, price: 100, feeBps: 10,
+      idempotencyKey: "buy-once-" + suffix,
+      metadata: { testRun: suffix },
+    }), /already used for a different paper order/);
 
     const secondBuy = await app.executePaperPortfolioOrder({
       portfolioId, symbol: "RELIANCE", side: "BUY", quantity: 5, price: 120, feeBps: 5,
