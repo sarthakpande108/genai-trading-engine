@@ -73,10 +73,23 @@ test("Neon cash-account paper portfolio persists fills, fees, positions and equi
 
     const rejectedSell = await app.executePaperPortfolioOrder({
       portfolioId, symbol: "RELIANCE", side: "SELL", quantity: 100, price: 140, feeBps: 5,
+      idempotencyKey: "rejected-sell-once-" + suffix,
       metadata: { testRun: suffix },
     });
     assert.equal(rejectedSell.accepted, false);
     assert.equal(rejectedSell.reason, "INSUFFICIENT_POSITION");
+    const replayRejectedSell = await app.executePaperPortfolioOrder({
+      portfolioId, symbol: "RELIANCE", side: "SELL", quantity: 100, price: 140, feeBps: 5,
+      idempotencyKey: "rejected-sell-once-" + suffix,
+      metadata: { testRun: suffix },
+    });
+    assert.equal(replayRejectedSell.idempotentReplay, true);
+    assert.equal(replayRejectedSell.orderId, rejectedSell.orderId);
+    await assert.rejects(app.executePaperPortfolioOrder({
+      portfolioId, symbol: "RELIANCE", side: "SELL", quantity: 100, price: 141, feeBps: 5,
+      idempotencyKey: "rejected-sell-once-" + suffix,
+      metadata: { testRun: suffix },
+    }), /already used for a different paper order/);
 
     const rejectedBuy = await app.executePaperPortfolioOrder({
       portfolioId, symbol: "RELIANCE", side: "BUY", quantity: 10_000, price: 140, feeBps: 5,
