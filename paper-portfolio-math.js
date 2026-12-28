@@ -61,3 +61,26 @@ export function calculatePortfolioValuation({ cash, positions, prices } = {}) {
     })),
   };
 }
+
+
+/**
+ * Compare every execution-relevant input when replaying an idempotency key.
+ * Legacy records without a fingerprint cannot be safely replayed.
+ */
+export function matchesIdempotentPaperOrder({
+  storedMetadata, existingOrder, symbol, side, quantity, price, feeBps,
+} = {}) {
+  const request = storedMetadata?.idempotencyRequest;
+  return Boolean(
+    request &&
+    existingOrder &&
+    existingOrder.symbol === symbol &&
+    existingOrder.side === side &&
+    Number(existingOrder.quantity) === quantity &&
+    request.symbol === symbol &&
+    request.side === side &&
+    Number(request.quantity) === quantity &&
+    Number(request.price) === price &&
+    Number(request.feeBps) === feeBps
+  );
+}

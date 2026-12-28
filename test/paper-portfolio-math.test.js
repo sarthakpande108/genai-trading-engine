@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateAverageCost, calculateSellRealizedPnl, calculatePortfolioValuation } from "../paper-portfolio-math.js";
+import { calculateAverageCost, calculateSellRealizedPnl, calculatePortfolioValuation, matchesIdempotentPaperOrder } from "../paper-portfolio-math.js";
 
 test("weighted average entry cost includes fees from each buy", () => {
   const first = calculateAverageCost({ fillQuantity: 10, fillPrice: 100, feeBps: 10 });
@@ -41,4 +41,25 @@ test("portfolio math rejects invalid quantities, prices and fees", () => {
   assert.throws(() => calculateAverageCost({ fillQuantity: 0, fillPrice: 10 }), /fillQuantity/);
   assert.throws(() => calculateAverageCost({ fillQuantity: 1, fillPrice: 10, feeBps: -1 }), /feeBps/);
   assert.throws(() => calculateSellRealizedPnl({ quantity: 1, averageCost: 10, fillPrice: 0 }), /fillPrice/);
+});
+
+
+test("idempotency fingerprint matches only identical execution inputs", () => {
+  const existingOrder = { symbol: "RELIANCE", side: "BUY", quantity: "10" };
+  const storedMetadata = {
+    idempotencyRequest: {
+      symbol: "RELIANCE", side: "BUY", quantity: 10, price: 100, feeBps: 5,
+    },
+  };
+  const request = {
+    storedMetadata, existingOrder, symbol: "RELIANCE", side: "BUY",
+    quantity: 10, price: 100, feeBps: 5,
+  };
+  assert.equal(matchesIdempotentPaperOrder(request), true);
+  assert.equal(matchesIdempotentPaperOrder({ ...request, price: 101 }), false);
+  assert.equal(matchesIdempotentPaperOrder({ ...request, feeBps: 10 }), false);
+  assert.equal(matchesIdempotentPaperOrder({ ...request, quantity: 9 }), false);
+  assert.equal(matchesIdempotentPaperOrder({
+    ...request, storedMetadata: { idempotencyKey: "legacy" },
+  }), false);
 });

@@ -4,6 +4,7 @@ import {
   calculateAverageCost,
   calculateSellRealizedPnl,
   calculatePortfolioValuation,
+  matchesIdempotentPaperOrder,
 } from "./paper-portfolio-math.js";
 
 function positive(value, name) {
@@ -76,7 +77,7 @@ export async function executePaperPortfolioOrder({
     // idempotency lookup and subsequent insert are safe against concurrent retries.
     if (idempotencyKey) {
       const existingResult = await client.query(
-        `SELECT id,symbol,side,quantity,status,fill_price AS "fillPrice",fee,
+        `SELECT id,symbol,side,quantity,status,fill_price AS "fillPrice",fee,metadata,
            rejection_reason AS "reason"
          FROM paper_portfolio_orders
          WHERE portfolio_id=$1 AND metadata->>'idempotencyKey'=$2
@@ -85,9 +86,10 @@ export async function executePaperPortfolioOrder({
       );
       const existing = existingResult.rows[0];
       if (existing) {
-        const sameRequest = existing.symbol === normalizedSymbol &&
-          existing.side === side && Number(existing.quantity) === quantity &&
-          (existing.status !== "FILLED" || Number(existing.fillPrice) === price);
+        const sameRequest = matchesIdempotentPaperOrder({
+          storedMetadata: existing.metadata, existingOrder: existing,
+          symbol: normalizedSymbol, side, quantity, price, feeBps,
+        });
         if (!sameRequest) throw new Error("idempotencyKey was already used for a different paper order");
         return {
           accepted: existing.status === "FILLED",
@@ -105,7 +107,7 @@ export async function executePaperPortfolioOrder({
     }
 
     const orderMetadata = idempotencyKey
-      ? { ...metadata, idempotencyKey }
+      ? { ...metadata, idempotencyKey, idempotencyRequest: { symbol: normalizedSymbol, side, quantity, price, feeBps } }
       : metadata;
     const fee = quantity * price * feeBps / 10_000;
     const notional = quantity * price;
