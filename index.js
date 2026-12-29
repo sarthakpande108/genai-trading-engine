@@ -22,4 +22,16 @@ export {
   createPaperPortfolio, getPaperPortfolio, executePaperPortfolioOrder,
   markPaperPortfolio, getPaperPortfolioReport,
 } from "./paper-portfolio.js";
-export { generateWalkForwardFolds } from "./walk-forward.js";
+export { generateWalkForwardFolds } from "./src/quantitative/walk-forward.js";
+export {
+  brierScore, logLoss, calibrationBins, evaluateBinaryForecasts,
+} from "./src/quantitative/probability-scoring.js";
+export {
+  normalizeEvmLog, planEvmLogRanges, findEvmReorgRollback,
+} from "./src/chain/evm-log-indexing.js";
+export {
+  normalizeOrderBook, analyzeOrderBook, estimateMarketOrder,
+} from "./src/market-data/order-book.js";
+export {
+  binaryPriceImpliedProbability, binaryContractExpectedValue, analyzeBinaryMarket,
+} from "./src/prediction-markets/binary-contracts.js";
