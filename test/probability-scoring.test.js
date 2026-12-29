@@ -11,7 +11,7 @@ test("Brier score matches hand-calculated binary forecast reference", () => {
     { probability: 0.2, outcome: 0 },
     { probability: 0.1, outcome: 1 },
   ];
-  assert.equal(brierScore(rows), (0.01 + 0.64 + 0.04 + 0.81) / 4);
+  assert.ok(Math.abs(brierScore(rows) - 0.375) < 1e-14);
 });
 
 test("log loss matches the natural-log reference and is finite at endpoints", () => {
