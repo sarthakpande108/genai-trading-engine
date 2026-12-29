@@ -90,7 +90,7 @@ import {
   logLoss,
   calibrationBins,
   evaluateBinaryForecasts,
-} from "./probability-scoring.js";
+} from "./src/quantitative/probability-scoring.js";
 
 const forecasts = [
   { probability: 0.80, outcome: true },
@@ -115,7 +115,7 @@ import {
   normalizeEvmLog,
   planEvmLogRanges,
   findEvmReorgRollback,
-} from "./evm-log-indexing.js";
+} from "./src/chain/evm-log-indexing.js";
 
 const ranges = planEvmLogRanges({
   fromBlock: 20_000_000,
@@ -129,7 +129,7 @@ The normalized event ID is `chainId:transactionHash:logIndex`. The module does n
 
 ## Quantitative validation
 
-`generateWalkForwardFolds(observations, { initialTrainSize, testSize, stepSize, gap })` creates expanding-window chronological folds. Observations must be ordered oldest to newest. The optional `gap` embargoes observations between train and test windows; it is measured in observation indices, not elapsed time.
+`generateWalkForwardFolds(observations, { initialTrainSize, testSize, stepSize, gap })` (implemented in `src/quantitative/walk-forward.js`) creates expanding-window chronological folds. Observations must be ordered oldest to newest. The optional `gap` embargoes observations between train and test windows; it is measured in observation indices, not elapsed time.
 
 `autocorrelationAdjustedSharpeTStat(returns, { maxLag })` provides a Lo-style Bartlett-weighted Sharpe t-statistic for equally spaced simple returns. It is a diagnostic—not a corrected PSR/DSR probability or a substitute for out-of-sample evaluation.
 
