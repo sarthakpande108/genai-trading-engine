@@ -23,3 +23,9 @@ export {
   markPaperPortfolio, getPaperPortfolioReport,
 } from "./paper-portfolio.js";
 export { generateWalkForwardFolds } from "./walk-forward.js";
+export {
+  normalizeOrderBook, analyzeOrderBook, estimateMarketOrder,
+} from "./src/market-data/order-book.js";
+export {
+  binaryPriceImpliedProbability, binaryContractExpectedValue, analyzeBinaryMarket,
+} from "./src/prediction-markets/binary-contracts.js";

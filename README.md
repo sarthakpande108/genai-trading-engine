@@ -15,6 +15,8 @@ The project is evolving toward prediction-market research and crypto/on-chain da
 - **Forecast history:** PostgreSQL-backed forecasts and 1-, 3- and 5-session outcome evaluation.
 - **Probability evaluation:** Brier score, log loss and equal-width reliability bins for binary forecasts.
 - **Backtesting and paper portfolio:** deterministic SMA-crossover backtests, cash constraints, costs, position sizing, risk checks, orders, fills, positions, fees and P&L snapshots.
+- **Market microstructure:** provider-neutral L2 snapshot normalization, bid/ask spread, top-of-book imbalance, microprice, near-mid depth and visible-book market-order sweep estimates.
+- **Prediction-market research:** binary YES/NO contract price-implied probabilities, explicit-fee expected value and YES/NO midpoint complement monitoring.
 - **EVM indexing foundations:** normalized JSON-RPC logs, bounded block-range planning, chain-scoped event IDs and checkpoint hash comparison for reorg recovery.
 - **Chronological validation:** expanding-window walk-forward folds with an optional embargo gap.
 
@@ -22,16 +24,61 @@ The project is evolving toward prediction-market research and crypto/on-chain da
 
 ```mermaid
 flowchart TD
-  A[Market data] --> B[Validation and deterministic features]
-  B --> C[Structured AI analysis]
-  C --> D[Validated forecast]
-  D --> E[Forecast history and outcome evaluation]
-  F[Strategy rules] --> G[Backtest and risk checks]
-  G --> H[Paper portfolio]
-  I[Binary forecast observations] --> J[Brier / log loss / calibration]
-  K[EVM JSON-RPC logs] --> L[Normalization and range planning]
-  L --> M[Reorg checkpoint comparison]
+  A[Market data providers] --> B[Normalized market snapshots]
+  B --> C[L2 microstructure analytics]
+  C --> D[Strategy and risk checks]
+  E[Prediction market YES/NO books] --> F[Binary pricing and fee-explicit EV]
+  F --> D
+  G[Historical observations] --> H[Walk-forward evaluation and calibration]
+  D --> I[Backtest and paper portfolio]
+  J[EVM JSON-RPC logs] --> K[Normalization and range planning]
+  K --> L[Reorg checkpoint comparison]
+  M[Market data] --> N[Deterministic features]
+  N --> O[Structured AI analysis]
+  O --> P[Validated forecast history]
 ```
+
+## Market microstructure (crypto and prediction markets)
+
+The new domain modules are provider-neutral: they accept a normalized L2 snapshot and do not make network calls or depend on an exchange SDK. The same calculations can be used for crypto spot/perpetual order books and prediction-market outcome-token books, provided each provider adapter preserves its native price and size units.
+
+```js
+import {
+  analyzeOrderBook,
+  estimateMarketOrder,
+} from "./src/market-data/order-book.js";
+
+const book = {
+  bids: [{ price: 99.98, size: 10 }, { price: 99.97, size: 20 }],
+  asks: [{ price: 100.02, size: 30 }, { price: 100.03, size: 40 }],
+};
+
+console.log(analyzeOrderBook(book, { topLevels: 5, depthBps: 50 }));
+console.log(estimateMarketOrder(book, { side: "BUY", quantity: 25 }));
+```
+
+Analytics include quoted spread in basis points, size imbalance, size-weighted microprice, depth around mid and a visible-level sweep with partial-fill reporting. Sweep estimates are not execution guarantees: they exclude fees, hidden liquidity, latency and market impact.
+
+## Binary prediction-market analytics
+
+A binary share pays one unit of collateral if its outcome occurs and zero otherwise. Price is a raw price-implied probability before fees—not an objective probability.
+
+```js
+import {
+  analyzeBinaryMarket,
+  binaryContractExpectedValue,
+} from "./src/prediction-markets/binary-contracts.js";
+
+const market = analyzeBinaryMarket({ yesBook, noBook });
+const edge = binaryContractExpectedValue({
+  side: "YES",
+  price: 0.60,
+  estimatedYesProbability: 0.68,
+  feePerShare: 0.01, // explicit collateral units; no venue fee is assumed
+});
+```
+
+The expected value is per share. Fee assumptions must come from the relevant venue's current rules and be supplied explicitly. YES/NO midpoint complement deviation is a monitoring statistic, not proof of executable arbitrage.
 
 ## Probability scoring
 
@@ -51,8 +98,8 @@ const forecasts = [
   { probability: 0.60, outcome: true },
 ];
 
-console.log(brierScore(forecasts));             // lower is better
-console.log(logLoss(forecasts));                // lower is better
+console.log(brierScore(forecasts));
+console.log(logLoss(forecasts));
 console.log(calibrationBins(forecasts, { nBins: 5 }));
 console.log(evaluateBinaryForecasts(forecasts));
 ```
@@ -75,25 +122,10 @@ const ranges = planEvmLogRanges({
   toBlock: 20_001_250,
   maxBlockRange: 500,
 });
-
-// Normalize one eth_getLogs result with its chain ID.
 const event = normalizeEvmLog({ chainId: 8453, log });
-
-// Compare stored checkpoints with canonical block hashes.
-// A number means replay from that block; null means no mismatch.
-const replayFrom = findEvmReorgRollback({
-  checkpoints: [
-    { blockNumber: 100, blockHash: "0x..." },
-    { blockNumber: 101, blockHash: "0x..." },
-  ],
-  canonicalBlockHashes: [
-    { blockNumber: 100, blockHash: "0x..." },
-    { blockNumber: 101, blockHash: "0x..." },
-  ],
-});
 ```
 
-The normalized event ID is `chainId:transactionHash:logIndex`. Block hashes are retained separately for canonical-chain comparison. The module does not fetch RPC data, decode protocol ABIs, persist checkpoints or perform database rollback. Those responsibilities belong in a future provider/storage adapter with deterministic replay tests.
+The normalized event ID is `chainId:transactionHash:logIndex`. The module does not fetch RPC data, decode protocol ABIs, persist checkpoints or perform database rollback.
 
 ## Quantitative validation
 
@@ -152,12 +184,16 @@ PG_POOL_MAX=5
 - Market-data freshness uses an NSE weekday/session approximation, not an official exchange holiday calendar.
 - Backtests simplify fills, taxes, slippage, market impact and corporate actions.
 - Gemini and hosting quotas can limit demo availability; there is no paid fallback or automatic model switching.
+- The L2 analytics operate on complete snapshots, not incremental WebSocket deltas. A provider adapter must maintain sequence-correct books and detect gaps/resync.
+- Prediction-market analytics are venue-neutral calculations only; no Polymarket/Kalshi API integration, market resolution verification or order submission is included yet.
 - EVM indexing is currently a set of tested primitives, not a continuously running chain indexer.
 - Live broker order placement is not implemented or enabled.
 
 ## Contributing
 
 Issues and pull requests are welcome. Useful contributions include deterministic tests, point-in-time-safe evaluation, reproducible data ingestion, provider adapters, clear provenance and careful failure handling. Please avoid claims of predictive performance without reproducible out-of-sample evidence.
+
+See [docs/architecture.md](docs/architecture.md) for module boundaries and data invariants.
 
 ## Disclaimer
 
