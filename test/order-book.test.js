@@ -19,7 +19,7 @@ test("normalizes tuple/object levels and sorts each side", () => {
 });
 
 test("calculates spread, imbalance and microprice using documented formulas", () => {
-  const result = analyzeOrderBook(book, { topLevels: 1, depthBps: 5 });
+  const result = analyzeOrderBook(book, { topLevels: 1, depthBps: 2 });
   assert.equal(result.midPrice, 100);
   assert.ok(Math.abs(result.spreadBps - 4) < 1e-10);
   assert.equal(result.orderBookImbalance, 0.25);
