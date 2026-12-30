@@ -86,6 +86,9 @@ export function planEvmLogRanges({ fromBlock, toBlock, maxBlockRange } = {}) {
  * Compare persisted checkpoints (ascending by block) with canonical hashes.
  * Return the first block that must be replayed after the newest matching
  * checkpoint, or null when every supplied checkpoint still matches.
+ *
+ * Each canonical block number must occur at most once. Duplicate entries are
+ * ambiguous provider data and must not silently overwrite a conflicting hash.
  */
 export function findEvmReorgRollback({ checkpoints, canonicalBlockHashes } = {}) {
   if (!Array.isArray(checkpoints) || !Array.isArray(canonicalBlockHashes)) {
@@ -110,6 +113,9 @@ export function findEvmReorgRollback({ checkpoints, canonicalBlockHashes } = {})
     const number = blockNumber(entry.blockNumber, "canonical blockNumber");
     if (typeof entry.blockHash !== "string" || !HASH.test(entry.blockHash)) {
       throw new TypeError("canonical blockHash must be a 32-byte hex hash");
+    }
+    if (canonical.has(number)) {
+      throw new RangeError(`canonical blockNumber ${number} must not be duplicated`);
     }
     canonical.set(number, entry.blockHash.toLowerCase());
   }
