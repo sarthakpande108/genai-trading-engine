@@ -91,6 +91,28 @@ test("rewinds from the earliest checkpoint when the first stored block changed",
   }), 10);
 });
 
+test("rejects duplicate canonical block numbers instead of hiding a reorg", () => {
+  const checkpoints = [
+    { blockNumber: 10, blockHash: hash("a") },
+    { blockNumber: 11, blockHash: hash("b") },
+  ];
+  assert.throws(() => findEvmReorgRollback({
+    checkpoints,
+    canonicalBlockHashes: [
+      { blockNumber: 10, blockHash: hash("f") },
+      { blockNumber: 10, blockHash: hash("a") },
+      { blockNumber: 11, blockHash: hash("b") },
+    ],
+  }), /canonical blockNumber 10 must not be duplicated/);
+  assert.throws(() => findEvmReorgRollback({
+    checkpoints,
+    canonicalBlockHashes: [
+      { blockNumber: 10, blockHash: hash("a") },
+      { blockNumber: 10, blockHash: hash("a") },
+    ],
+  }), /canonical blockNumber 10 must not be duplicated/);
+});
+
 test("returns null when all checkpoints match and validates checkpoint ordering", () => {
   const checkpoints = [
     { blockNumber: 10, blockHash: hash("a") },
