@@ -198,3 +198,26 @@ See [docs/architecture.md](docs/architecture.md) for module boundaries and data 
 ## Disclaimer
 
 For educational and engineering experimentation only. Nothing here is investment advice or a recommendation to buy, sell or hold any security. Historical tests and AI-generated analysis do not guarantee future results.
+
+
+## Reproducible prediction-market evaluation
+
+A public, offline-first evaluation path is available for resolved binary markets. It keeps historical market-implied prices separate from optional model forecasts and requires a resolution timestamp plus a resolution-source field. It reports Brier score, log loss and reliability bins for all snapshots and for the latest pre-resolution snapshot per market; the latter gives every market equal weight instead of allowing high-frequency markets to dominate.
+
+Collect a bounded sample from Polymarket's public Gamma and CLOB read APIs (no API key or order endpoint is used):
+
+```bash
+npm run collect:polymarket-eval -- --max-markets 30 --page-size 50
+```
+
+Evaluate the saved JSONL file without network access:
+
+```bash
+npm run eval:polymarket -- --input benchmarks/data/polymarket-resolved-snapshots.jsonl --output benchmarks/data/evaluation-report.json
+```
+
+The collector is deliberately sequential, has bounded retries, records a SHA-256 dataset fingerprint and writes a manifest describing the API sources, collection parameters, included markets and skipped-market reasons. Only markets with an unambiguous binary final outcome, a non-empty resolution source, a valid close timestamp and pre-resolution YES-token history are included. The outcome source is carried into the report; it is not independently adjudicated by this project.
+
+**Interpretation:** Polymarket historical YES-token price points are market-implied probability proxies, not necessarily midpoints or executable prices. Resolved-market samples can have survivorship and venue-selection bias. The report does not account for spreads, fees, liquidity or market impact and does not establish strategy profitability. A model forecast may be added as `modelProbability` to each row; it is compared against the market baseline on exactly the same snapshots and outcomes.
+
+Collection requires outbound network access. Unit tests use fixed fixture inputs and never call a live market API or place orders. Keep collected data and reports local; they are excluded from version control.
