@@ -39,20 +39,33 @@ const pause = (milliseconds) => new Promise((resolvePromise) => setTimeout(resol
 async function fetchJson(url) {
   let lastError;
   for (let attempt = 0; attempt < maxRetries; attempt += 1) {
+    let response;
     try {
-      const response = await fetch(url, {
+      response = await fetch(url, {
         headers: { accept: "application/json", "user-agent": "prediction-market-eval-suite/1.0" },
         signal: AbortSignal.timeout(20000),
       });
-      if (response.ok) return await response.json();
+    } catch (error) {
+      lastError = error;
+      if (attempt === maxRetries - 1) break;
+      await pause(500 * (2 ** attempt));
+      continue;
+    }
+
+    if (!response.ok) {
       const retryable = response.status === 429 || response.status >= 500;
+      const error = new Error(`HTTP ${response.status} for ${url}`);
+      if (!retryable || attempt === maxRetries - 1) throw error;
       const retryAfter = Number(response.headers.get("retry-after"));
-      if (!retryable || attempt === maxRetries - 1) {
-        throw new Error(`HTTP ${response.status} for ${url}`);
-      }
       await pause(Number.isFinite(retryAfter) && retryAfter > 0
         ? Math.min(retryAfter * 1000, 15000)
         : 500 * (2 ** attempt));
+      lastError = error;
+      continue;
+    }
+
+    try {
+      return await response.json();
     } catch (error) {
       lastError = error;
       if (attempt === maxRetries - 1) break;
