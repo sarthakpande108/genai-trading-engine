@@ -194,6 +194,8 @@ const manifest = {
   priceSemantics: "CLOB historical YES-token trade-price series; not guaranteed to be midpoint or executable price.",
   outcomeSemantics: "Only binary markets with Gamma final outcomePrices at 1/0, a closedTime and a non-empty resolutionSource are included.",
 };
-const manifestPath = outputPath.replace(/\.jsonl$/i, ".manifest.json");
+const manifestPath = /\.jsonl$/i.test(outputPath)
+  ? outputPath.replace(/\.jsonl$/i, ".manifest.json")
+  : `${outputPath}.manifest.json`;
 await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + "\n", "utf8");
 process.stdout.write(JSON.stringify({ outputPath, manifestPath, datasetSha256: datasetHash, ...manifest.collection }, null, 2) + "\n");
