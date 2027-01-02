@@ -29,7 +29,7 @@ test("evaluation reports both all-snapshot and equal-weight latest-per-market sc
   assert.equal(result.dataset.marketCount, 2);
   assert.equal(result.dataset.snapshotCount, 4);
   assert.equal(result.dataset.latestSnapshotCount, 2);
-  assert.ok(Math.abs(result.latestSnapshotPerMarket.marketImplied.brierScore - 0.08) < 1e-14);
+  assert.ok(Math.abs(result.latestSnapshotPerMarket.marketImplied.brierScore - 0.10) < 1e-14);
   assert.ok(Math.abs(result.latestSnapshotPerMarket.marketImplied.logLoss - (-(Math.log(0.8) + Math.log(0.6)) / 2)) < 1e-14);
   assert.ok(result.latestSnapshotPerMarket.modelForecast.brierScore < result.latestSnapshotPerMarket.marketImplied.brierScore);
   assert.equal(result.latestSnapshotPerMarket.marketImplied.sampleSize, 2);
